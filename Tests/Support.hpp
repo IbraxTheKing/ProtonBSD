@@ -7,12 +7,15 @@
 
 #include <doctest/doctest.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace protonbsd::tests {
 
@@ -41,6 +44,18 @@ inline void write(const std::filesystem::path& path, const std::string& content)
     std::ofstream(path) << content;
 }
 
+/// Waits for a condition that another thread or process brings about.
+inline bool eventually(const std::function<bool()>& condition,
+                       std::chrono::milliseconds limit = std::chrono::seconds(10)) {
+    const auto deadline = std::chrono::steady_clock::now() + limit;
+    while (!condition()) {
+        if (std::chrono::steady_clock::now() > deadline)
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return true;
+}
+
 /// Manifest of an execution backend for the platform "test".
 inline core::ModuleManifest backendManifest(const std::string& id) {
     core::ModuleManifest manifest;
@@ -67,7 +82,8 @@ struct FakeBackend final : core::IExecutionBackend {
     core::Result<int> launch(const core::LaunchContext& context) override {
         return onLaunch(context);
     }
-    void terminate(const core::LaunchContext&) override {}
+    std::atomic<bool> terminated{false};
+    void terminate(const core::LaunchContext&) override { terminated = true; }
     core::Diagnostics collectDiagnostics(const core::LaunchContext&) override {
         return {{{"engine", "fake"}}, {"collected"}};
     }

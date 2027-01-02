@@ -62,4 +62,13 @@ RuntimeManager::select(const std::optional<std::string>& requested) const {
                                              : "no execution backend is usable:" + reasons};
 }
 
+std::vector<BackendStatus> RuntimeManager::examine() const {
+    std::vector<BackendStatus> statuses;
+    for (const auto& [id, registration] : registrations_) {
+        const auto started = start(id);
+        statuses.push_back({id, started ? std::nullopt : std::optional(started.error().message)});
+    }
+    return statuses;
+}
+
 } // namespace protonbsd::application

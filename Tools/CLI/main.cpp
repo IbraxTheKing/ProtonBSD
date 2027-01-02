@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "Backends/WineBSD/WineBackend.hpp"
 #include "BuildInfo.hpp"
 #include "Platform/Filesystem/ModuleDirectory.hpp"
 #include "Platform/Hardware/HardwareProbe.hpp"
+#include "Platform/Process/ProcessSupervisor.hpp"
 #include "Tools/CLI/Cli.hpp"
 
 #include <exception>
 #include <iostream>
+#include <memory>
 
 namespace {
 
 using namespace protonbsd;
-
-/// The Core takes part in dependency resolution like any other module.
-core::Result<core::ModuleManifest> coreManifest() {
-    return core::parseModuleManifest(build::coreManifest, "built-in core manifest");
-}
 
 int start(const std::vector<std::string>& arguments) {
     auto paths = platform::resolvePaths(platform::processEnvironment);
@@ -23,17 +21,28 @@ int start(const std::vector<std::string>& arguments) {
         return cli::exitFailure;
     }
     auto discovered = platform::discoverModules(paths.value().modules);
-    auto core = coreManifest();
-    if (!core) {
-        std::cerr << "protonbsd: " << core.error().message << '\n';
+    for (const char* text : build::manifests) {
+        auto manifest = core::parseModuleManifest(text, "built-in manifest");
+        if (!manifest) {
+            std::cerr << "protonbsd: " << manifest.error().message << '\n';
+            return cli::exitFailure;
+        }
+        discovered.manifests.push_back(std::move(manifest).value());
+    }
+
+    // Composition root: the only place that names concrete backends.
+    application::RuntimeManager runtimes(
+        core::resolveModules(std::move(discovered.manifests), {build::hostPlatform}));
+    const auto registered = runtimes.registerBackend("winebsd", 100, [] {
+        winebsd::WineBackend::Options options{std::nullopt, platform::currentEnvironment()};
+        if (const auto root = platform::processEnvironment("PROTONBSD_WINE"); root)
+            options.wineRoot = *root;
+        return std::make_unique<winebsd::WineBackend>(std::move(options));
+    });
+    if (!registered) {
+        std::cerr << "protonbsd: " << registered.error().message << '\n';
         return cli::exitFailure;
     }
-    discovered.manifests.push_back(std::move(core).value());
-
-    // Composition root: the only place that will name concrete backends, with
-    // runtimes.registerBackend(...).
-    const application::RuntimeManager runtimes(
-        core::resolveModules(std::move(discovered.manifests), {build::hostPlatform}));
     const auto hardware = platform::createHardwareProbe();
     return cli::run(arguments,
                     {std::move(paths).value(), *hardware, runtimes, std::move(discovered.invalid)},

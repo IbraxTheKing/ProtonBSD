@@ -18,11 +18,11 @@ Le port `emulators/wine-proton` de FreeBSD suit déjà Proton 11.0 et sait utili
 ce paquet évite de maintenir une compilation de Wine ; une compilation propre à ProtonBSD ne se
 justifie que si un correctif nécessaire n'y est pas accepté.
 
-- [ ] Moteur `winebsd` au-dessus du Wine installé
-- [ ] Création des préfixes
-- [ ] Gestion des processus et arrêt propre
-- [ ] Lancement d'une application Windows simple
-- [ ] Audio, clavier et souris
+- [x] Moteur `winebsd` au-dessus du Wine installé
+- [x] Création, mise à jour et verrouillage des préfixes
+- [x] Gestion des processus et arrêt propre
+- [x] Lancement d'applications Windows simples, 64 et 32 bits
+- [x] Audio, clavier et souris, testés avec une carte son factice et un écran virtuel
 
 ## Phase 3 : Graphismes
 

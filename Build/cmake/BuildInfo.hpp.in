@@ -15,12 +15,16 @@ inline constexpr const char* hostPlatform = "@PROTONBSD_HOST_PLATFORM@";
 inline constexpr std::array<Component, @PROTONBSD_COMPONENT_COUNT@> components{{
 @PROTONBSD_COMPONENT_ROWS@}};
 
-inline constexpr const char* coreManifest = R"({
+/// Manifests of the modules compiled into this program.
+inline constexpr std::array<const char*, 2> manifests{
+    R"({
     "id": "protonbsd-core",
-    "version": "@PROTONBSD_CORE_VERSION@",
+    "version": "@version_protonbsd-core@",
     "type": "core",
     "platform": ["@PROTONBSD_HOST_PLATFORM@"],
     "optional": false
-})";
+})",
+    R"(@PROTONBSD_WINEBSD_MANIFEST@)",
+};
 
 } // namespace protonbsd::build

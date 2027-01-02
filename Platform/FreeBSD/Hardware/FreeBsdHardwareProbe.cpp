@@ -203,6 +203,7 @@ core::PlatformSoftware probeSoftware() {
     }
     std::sort(software.vulkanDrivers.begin(), software.vulkanDrivers.end());
     software.linuxAbi = sysctlString("compat.linux.osrelease"); // exists once linux64 is loaded
+    software.ntSync = fs::exists("/dev/ntsync", error);
     return software;
 }
 

@@ -3,6 +3,8 @@
 #include "Platform/Filesystem/FileGameRepository.hpp"
 #include "Tests/Support.hpp"
 
+#include <atomic>
+#include <future>
 #include <memory>
 
 using namespace protonbsd;
@@ -20,8 +22,11 @@ struct Fixture {
         {tests::backendManifest("first"), tests::backendManifest("second")}, {"test"})};
     core::EventBus events;
     std::string journal;
-    core::EventBus::Subscription subscription =
-        events.subscribe([this](const core::Event& event) { journal += event.type + " "; });
+    std::atomic<bool> started{false};
+    core::EventBus::Subscription subscription = events.subscribe([this](const core::Event& event) {
+        journal += event.type + " ";
+        started = started || event.type == "launch.started";
+    });
     core::Settings defaults;
 
     Fixture() {
@@ -116,6 +121,23 @@ TEST_SUITE("launch") {
             };
         });
         CHECK(launch({"demo", {}, {}}).error().code == ErrorCode::Internal);
+    }
+
+    TEST_CASE_FIXTURE(Fixture, "terminate reaches the running backend") {
+        install("first", 0, [](tests::FakeBackend& backend) {
+            backend.onLaunch = [&backend](const core::LaunchContext&) -> core::Result<int> {
+                while (!backend.terminated)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                return Error{ErrorCode::Cancelled, "stopped"};
+            };
+        });
+        application::LaunchManager launcher(games, runtimes, events, defaults, "/prefixes");
+        auto game =
+            std::async(std::launch::async, [&] { return launcher.launch({"demo", {}, {}}); });
+        REQUIRE(tests::eventually([&] { return started.load(); }));
+        launcher.terminate();
+        CHECK(game.get().error().code == ErrorCode::Cancelled);
+        CHECK(launcher.launch({"demo", {}, {}}).error().code == ErrorCode::Cancelled);
     }
 
     TEST_CASE_FIXTURE(Fixture, "an unreadable game is not overwritten") {

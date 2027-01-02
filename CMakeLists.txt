@@ -21,6 +21,8 @@ include(GNUInstallDirs)
 include(CTest)
 include(Build/cmake/Components.cmake)
 
+find_package(Threads REQUIRED)
+
 # Header-only dependencies, from the system packages.
 find_path(TOMLPLUSPLUS_INCLUDE_DIR toml++/toml.hpp)
 find_path(NLOHMANN_JSON_INCLUDE_DIR nlohmann/json.hpp)
@@ -63,11 +65,14 @@ target_link_libraries(protonbsd_application PUBLIC protonbsd_core)
 
 add_library(protonbsd_platform STATIC
     Platform/Filesystem/FileGameRepository.cpp
+    Platform/Filesystem/FileLock.cpp
     Platform/Filesystem/Files.cpp
     Platform/Filesystem/ModuleDirectory.cpp
     Platform/Filesystem/Paths.cpp
     Platform/Filesystem/SessionLog.cpp
-    Platform/Hardware/Parsers.cpp)
+    Platform/Hardware/Parsers.cpp
+    Platform/Process/ProcessSupervisor.cpp
+    Platform/Process/TerminationWatcher.cpp)
 if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     target_sources(protonbsd_platform PRIVATE Platform/FreeBSD/Hardware/FreeBsdHardwareProbe.cpp)
 else()
@@ -76,7 +81,13 @@ endif()
 target_compile_definitions(protonbsd_platform PRIVATE
     PROTONBSD_SYSCONFDIR="${CMAKE_INSTALL_FULL_SYSCONFDIR}"
     PROTONBSD_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}")
-target_link_libraries(protonbsd_platform PUBLIC protonbsd_core)
+target_link_libraries(protonbsd_platform PUBLIC protonbsd_core Threads::Threads)
+
+add_library(protonbsd_winebsd STATIC
+    Backends/WineBSD/WineBackend.cpp
+    Backends/WineBSD/WineInstallation.cpp
+    Backends/WineBSD/WinePrefix.cpp)
+target_link_libraries(protonbsd_winebsd PUBLIC protonbsd_platform)
 
 add_library(protonbsd_cli STATIC
     Tools/CLI/Arguments.cpp
@@ -86,7 +97,7 @@ target_include_directories(protonbsd_cli PUBLIC "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(protonbsd_cli PUBLIC protonbsd_application protonbsd_platform)
 
 add_executable(protonbsd Tools/CLI/main.cpp)
-target_link_libraries(protonbsd PRIVATE protonbsd_cli)
+target_link_libraries(protonbsd PRIVATE protonbsd_cli protonbsd_winebsd)
 
 install(TARGETS protonbsd RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES Build/components.json DESTINATION "${CMAKE_INSTALL_DATADIR}/protonbsd")

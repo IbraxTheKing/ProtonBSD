@@ -9,6 +9,7 @@
 #include "Platform/Filesystem/FileGameRepository.hpp"
 #include "Platform/Filesystem/Files.hpp"
 #include "Platform/Filesystem/SessionLog.hpp"
+#include "Platform/Process/TerminationWatcher.hpp"
 #include "Tools/CLI/Arguments.hpp"
 #include "Tools/Diagnostics/DiagnosticReport.hpp"
 
@@ -37,7 +38,8 @@ Games
                                        change the settings of a game, then show them
   run <game-id> [--backend ID] [--env NAME=VALUE]... [-- ARGUMENT...]
                                        run a game and return its exit status
-  logs <game-id> [--path]              show the log of the latest run, or its path
+  logs <game-id> [--output] [--path]   show the log of the latest run, or with --output
+                                       what the game printed; --path only names the file
 
 System
   diagnose [--json]                    detect the hardware and check the system
@@ -225,25 +227,37 @@ int runGame(Context& context, const Arguments& arguments) {
     if (!log) // a full disk is no reason to refuse to run the game
         context.err << "protonbsd: no log for this run: " << log.error().message << '\n';
 
+    else
+        request.output = log.value()->outputPath();
+
     application::LaunchManager launcher(context.games, context.services.runtimes, events,
                                         std::move(defaults).value(),
                                         context.services.paths.prefixes);
+    const platform::TerminationWatcher watcher([&] { launcher.terminate(); });
     const auto outcome = launcher.launch(request);
-    return outcome ? outcome.value().exitStatus : fail(context, outcome.error());
+    if (outcome)
+        return outcome.value().exitStatus;
+    if (outcome.error().code == ErrorCode::Cancelled) {
+        context.err << "protonbsd: stopped\n";
+        return exitStopped;
+    }
+    return fail(context, outcome.error());
 }
 
 int logs(Context& context, const Arguments& arguments) {
     const auto id = onlyGameId(arguments);
     if (!id)
         return failUsage(context, id.error().message);
-    const auto path = platform::latestLog(context.services.paths.logs, id.value());
-    if (!path)
-        return fail(context, path.error());
+    const auto latest = platform::latestLog(context.services.paths.logs, id.value());
+    if (!latest)
+        return fail(context, latest.error());
+    const auto path =
+        arguments.has("--output") ? platform::SessionLog::outputOf(latest.value()) : latest.value();
     if (arguments.has("--path")) {
-        context.out << path.value().string() << '\n';
+        context.out << path.string() << '\n';
         return exitSuccess;
     }
-    std::ifstream log(path.value());
+    std::ifstream log(path); // absent when the game never started
     for (std::string line; std::getline(log, line);)
         context.out << line << '\n';
     return exitSuccess;
@@ -259,7 +273,8 @@ int diagnose(Context& context, const Arguments& arguments) {
         hardware.value().warnings.push_back("module manifest: " + error.message);
 
     const auto report =
-        diagnostics::buildReport(std::move(hardware).value(), context.services.runtimes.modules());
+        diagnostics::buildReport(std::move(hardware).value(), context.services.runtimes.modules(),
+                                 context.services.runtimes.examine());
     context.out << (arguments.has("--json") ? diagnostics::renderJson(report)
                                             : diagnostics::renderText(report));
     return report.hasFailure() ? exitFailure : exitSuccess;
@@ -297,7 +312,7 @@ const std::map<std::string, Command>& commands() {
         {"help", {{}, false, showHelp}},
         {"install", {{}, false, notAvailableYet}},
         {"list", {{{"--json"}, {}}, false, list}},
-        {"logs", {{{"--path"}, {}}, false, logs}},
+        {"logs", {{{"--output", "--path"}, {}}, false, logs}},
         {"remove", {{}, false, remove}},
         {"run", {{{}, {"--backend", "--env"}}, true, runGame}},
         {"update", {{}, false, notAvailableYet}},

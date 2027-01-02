@@ -3,9 +3,9 @@
 Couche de compatibilité pour exécuter des jeux Windows sur FreeBSD amd64, construite autour de
 Wine, DXVK et VKD3D-Proton.
 
-**État : Phase 1, fondations (0.1.0).** ProtonBSD sait enregistrer et configurer des jeux,
-détecter le matériel et diagnostiquer le système. Il ne lance encore aucun jeu : le premier moteur
-d'exécution, WineBSD, arrive en Phase 2. Voir la [feuille de route](Documentation/roadmap.md).
+**État : Phase 2, WineBSD (0.2.0).** ProtonBSD lance des programmes Windows simples avec le paquet
+`wine-proton` de FreeBSD, chacun dans son propre environnement. DXVK et VKD3D-Proton n'y sont pas
+encore : les jeux Direct3D viendront en Phase 3. Voir la [feuille de route](Documentation/roadmap.md).
 
 ## Compiler
 
@@ -27,11 +27,13 @@ make install    # installe dans /usr/local (à lancer en root)
 ## Utiliser
 
 ```sh
+pkg install wine-proton                     # en root, une seule fois
 protonbsd diagnose                          # matériel détecté et points à corriger
 protonbsd add demo --exe ~/jeux/demo.exe    # enregistre un programme Windows
 protonbsd configure demo --env DXVK_HUD=fps # change ses réglages
-protonbsd run demo                          # répond « no execution backend » pour l'instant
+protonbsd run demo                          # le premier lancement prépare l'environnement Windows
 protonbsd logs demo                         # journal structuré du dernier lancement
+protonbsd logs demo --output                # ce que le jeu et Wine ont affiché
 protonbsd help
 ```
 
@@ -48,6 +50,12 @@ backend = "winebsd"
 [settings.environment]
 DXVK_HUD = "fps"
 ```
+
+Ctrl-C arrête un jeu : ProtonBSD lui demande d'abord de se fermer, comme Windows en fin de session,
+puis l'arrête de force.
+
+Pour utiliser un autre Wine que celui du paquet, donner son dossier (qui contient `bin/wine`) dans
+la variable `PROTONBSD_WINE`.
 
 `protonbsd configure` réécrit le fichier du jeu : les commentaires ajoutés à la main y sont perdus.
 

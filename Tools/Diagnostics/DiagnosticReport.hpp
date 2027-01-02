@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "Application/RuntimeManager/RuntimeManager.hpp"
 #include "Core/Domain/Hardware.hpp"
 #include "Core/Modules/ModuleResolver.hpp"
 
@@ -21,6 +22,7 @@ struct Check {
 struct DiagnosticReport {
     core::HardwareProfile hardware;
     core::ModuleResolution modules;
+    std::vector<application::BackendStatus> backends;
     std::vector<Check> checks;
 
     [[nodiscard]] bool hasFailure() const;
@@ -29,7 +31,8 @@ struct DiagnosticReport {
 /// Judges whether this system can run Windows games. Pure function: the same
 /// profile always gives the same report.
 [[nodiscard]] DiagnosticReport buildReport(core::HardwareProfile hardware,
-                                           core::ModuleResolution modules);
+                                           core::ModuleResolution modules,
+                                           std::vector<application::BackendStatus> backends);
 
 [[nodiscard]] std::string renderText(const DiagnosticReport& report);
 [[nodiscard]] std::string renderJson(const DiagnosticReport& report);
