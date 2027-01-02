@@ -50,24 +50,57 @@ core::Result<LaunchOutcome> LaunchManager::run(const LaunchRequest& request) {
 
     auto arguments = game.arguments;
     arguments.insert(arguments.end(), request.extraArguments.begin(), request.extraArguments.end());
-    const core::LaunchContext context{
-        game, {game.id, prefixRoot_ / game.id}, std::move(arguments), settings.environment};
+    const core::LaunchContext context{game,
+                                      {game.id, prefixRoot_ / game.id},
+                                      std::move(arguments),
+                                      settings.environment,
+                                      request.output};
 
+    {
+        const std::lock_guard lock(mutex_);
+        if (cancelled_)
+            return Error{ErrorCode::Cancelled, "stopped"};
+        runningBackend_ = selected.backend.get();
+        runningContext_ = &context;
+    }
+    // Taking the lock also waits for a terminate in progress, which still uses
+    // the backend.
+    struct Release {
+        LaunchManager& manager;
+        ~Release() {
+            const std::lock_guard lock(manager.mutex_);
+            manager.runningBackend_ = nullptr;
+            manager.runningContext_ = nullptr;
+        }
+    } const release{*this};
+    return execute(selected, context);
+}
+
+core::Result<LaunchOutcome> LaunchManager::execute(const SelectedBackend& selected,
+                                                   const core::LaunchContext& context) {
     auto& backend = *selected.backend;
+    const auto& gameId = context.game.id;
     if (const auto status = backend.prepare(context); !status) {
-        publishDiagnostics(game.id, backend.collectDiagnostics(context));
+        publishDiagnostics(gameId, backend.collectDiagnostics(context));
         return status.error();
     }
     events_.publish({"launch.prepared",
                      EventLevel::Info,
-                     {{"game", game.id}, {"prefix", context.prefix.path.string()}}});
+                     {{"game", gameId}, {"prefix", context.prefix.path.string()}}});
 
-    events_.publish({"launch.started", EventLevel::Info, {{"game", game.id}}});
+    events_.publish({"launch.started", EventLevel::Info, {{"game", gameId}}});
     const auto exitStatus = backend.launch(context);
-    publishDiagnostics(game.id, backend.collectDiagnostics(context));
+    publishDiagnostics(gameId, backend.collectDiagnostics(context));
     if (!exitStatus)
         return exitStatus.error();
     return LaunchOutcome{selected.id, exitStatus.value()};
+}
+
+void LaunchManager::terminate() {
+    const std::lock_guard lock(mutex_);
+    cancelled_ = true;
+    if (runningBackend_ != nullptr)
+        runningBackend_->terminate(*runningContext_);
 }
 
 void LaunchManager::publishDiagnostics(const std::string& gameId,

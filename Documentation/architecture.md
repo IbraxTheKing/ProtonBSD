@@ -7,7 +7,7 @@
 | `Core` | Modèles, contrats, configuration, événements, modules | rien d'autre |
 | `Application` | Gestion des jeux, choix du moteur, lancement | `Core` |
 | `Platform` | Fichiers, détection du matériel | `Core` |
-| `Backends` (Phase 2) | Moteurs d'exécution | `Core`, `Platform` |
+| `Backends` | Moteurs d'exécution | `Core`, `Platform` |
 | `Tools/Diagnostics` | Rapport de diagnostic | `Core`, `Application` |
 | `Tools/CLI` | Ligne de commande ; assemble toutes les couches | tout |
 
@@ -21,7 +21,8 @@ Un dossier n'apparaît dans le dépôt que lorsqu'il contient du code.
 
 1. Implémenter `IExecutionBackend` (`Core/Contracts/IExecutionBackend.hpp`) dans `Backends/<Nom>`.
    L'ordre des appels et leurs obligations sont décrits dans ce fichier.
-2. Installer son manifeste dans `share/protonbsd/modules/<id>.json`.
+2. Écrire son manifeste, `Backends/<Nom>/module.json.in`, et l'ajouter à la liste `manifests` de
+   `Build/cmake/BuildInfo.hpp.in`.
 3. L'enregistrer dans `Tools/CLI/main.cpp` avec `registerBackend(id, priorité, fabrique)`.
 
 Le Core et l'Application ne changent pas. Si l'utilisateur demande un moteur précis et qu'il est
@@ -31,6 +32,27 @@ Sans demande, le moteur utilisable de plus haute priorité est choisi.
 Par rapport au contrat conceptuel de la spécification, les `bool` sont devenus des `Status` et
 `Result<T>` qui portent un message d'erreur, et les méthodes reçoivent un `LaunchContext` (jeu,
 préfixe, arguments, environnement déjà fusionnés) au lieu du seul jeu.
+
+## Le moteur WineBSD
+
+`Backends/WineBSD` utilise le premier Wine trouvé : `PROTONBSD_WINE`, `/usr/local/wine-proton`, puis
+`/usr/local`. Chaque jeu a son dossier dans `~/.local/share/protonbsd/prefixes/<id>` :
+
+| Élément | Rôle |
+|---|---|
+| `pfx/` | Le préfixe Wine (`WINEPREFIX`) |
+| `wine-version` | Le Wine qui l'a préparé. S'il change, le préfixe est mis à jour |
+| `lock` | Empêche deux préparations simultanées |
+
+- **Données de l'utilisateur.** Wine relie « Documents » et d'autres dossiers à ceux du dossier
+  personnel. ProtonBSD remplace ces liens par des dossiers du préfixe. Ce n'est pas une isolation :
+  un programme peut encore lire tout ce que l'utilisateur peut lire, par le lecteur `Z:`.
+- **Lanceurs.** ProtonBSD attend la fin de tous les programmes du préfixe, car un lanceur se termine
+  souvent avant le jeu qu'il démarre. Le code de sortie est celui du premier programme, réduit à
+  8 bits comme pour tout processus Unix.
+- **Arrêt.** `wineboot --end-session`, puis `wineserver --kill`, qui enregistre le registre.
+- **Bureau.** `winemenubuilder` est désactivé : un jeu n'ajoute ni menu ni association de fichiers.
+- **.NET.** Wine Mono n'est pas installé à la création du préfixe.
 
 ## Modules
 
@@ -68,6 +90,7 @@ Tout se lit sans privilège root :
 | Clavier, souris, manettes | `kern.evdev.input.*` |
 | Vulkan | présence du chargeur et des manifestes de pilotes |
 | Linuxulator | `compat.linux.osrelease` |
+| ntsync | `/dev/ntsync` |
 
 Pour Vulkan, seuls les fichiers installés sont vérifiés. Interroger la carte (extensions, descriptor
 indexing) relève de la Phase 3.

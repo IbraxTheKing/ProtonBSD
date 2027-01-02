@@ -1,0 +1,9 @@
+{
+  "id": "winebsd",
+  "version": "@version_winebsd@",
+  "type": "execution-backend",
+  "platform": ["freebsd-amd64"],
+  "implements": ["IExecutionBackend"],
+  "provides": ["win64", "win32"],
+  "dependencies": { "protonbsd-core": ">=0.2.0, <0.3.0" }
+}

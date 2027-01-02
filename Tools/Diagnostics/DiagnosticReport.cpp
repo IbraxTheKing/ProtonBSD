@@ -80,15 +80,23 @@ Check checkAudio(const std::vector<core::AudioDevice>& devices) {
     return {"audio", CheckStatus::Warning, "no playback device was found", ""};
 }
 
-Check checkBackends(const core::ModuleResolution& modules) {
-    std::string names;
-    for (const auto& module : modules.active)
-        if (module.type == "execution-backend")
-            names += (names.empty() ? "" : ", ") + module.id;
-    if (!names.empty())
-        return {"backend", CheckStatus::Ok, "active: " + names, ""};
-    return {"backend", CheckStatus::Failure, "no execution backend is active",
-            "This version has no backend yet: games can be registered but not run."};
+Check checkNtSync(const core::PlatformSoftware& software) {
+    if (software.ntSync)
+        return {"ntsync", CheckStatus::Ok, "kernel synchronization for Windows is available", ""};
+    return {"ntsync", CheckStatus::Warning, "/dev/ntsync is missing: games run, but slower",
+            "On FreeBSD 15.1 or later: kldload ntsync, and sysrc kld_list+=ntsync to keep it."};
+}
+
+Check checkBackends(const std::vector<application::BackendStatus>& backends) {
+    std::string ready;
+    std::string problems;
+    for (const auto& backend : backends) {
+        auto& list = backend.problem ? problems : ready;
+        list += (list.empty() ? "" : "; ") + backend.problem.value_or(backend.id);
+    }
+    if (!ready.empty())
+        return {"backend", CheckStatus::Ok, "ready: " + ready, ""};
+    return {"backend", CheckStatus::Failure, "no execution backend is ready", problems};
 }
 
 Check checkModules(const core::ModuleResolution& modules) {
@@ -118,13 +126,14 @@ bool DiagnosticReport::hasFailure() const {
                        [](const Check& check) { return check.status == CheckStatus::Failure; });
 }
 
-DiagnosticReport buildReport(core::HardwareProfile hardware, core::ModuleResolution modules) {
-    DiagnosticReport report{std::move(hardware), std::move(modules), {}};
+DiagnosticReport buildReport(core::HardwareProfile hardware, core::ModuleResolution modules,
+                             std::vector<application::BackendStatus> backends) {
+    DiagnosticReport report{std::move(hardware), std::move(modules), std::move(backends), {}};
     report.checks = {
         checkPlatform(report.hardware.os),       checkGraphics(report.hardware.gpus),
         checkVulkan(report.hardware.software),   checkAudio(report.hardware.audio),
         checkLinuxAbi(report.hardware.software), checkModules(report.modules),
-        checkBackends(report.modules),
+        checkNtSync(report.hardware.software),   checkBackends(report.backends),
     };
     return report;
 }
@@ -216,6 +225,10 @@ std::string renderJson(const DiagnosticReport& report) {
         rejected.push_back(
             {{"id", module.id}, {"version", module.version}, {"reason", module.reason}});
 
+    Json backends = Json::array();
+    for (const auto& backend : report.backends)
+        backends.push_back({{"id", backend.id}, {"problem", optionalJson(backend.problem)}});
+
     const auto& loader = hardware.software.vulkanLoader;
     const Json document{
         {"schema", 1},
@@ -232,7 +245,9 @@ std::string renderJson(const DiagnosticReport& report) {
         {"software",
          {{"vulkan_loader", loader ? Json(loader->string()) : Json(nullptr)},
           {"vulkan_drivers", vulkanDrivers},
-          {"linux_abi", optionalJson(hardware.software.linuxAbi)}}},
+          {"linux_abi", optionalJson(hardware.software.linuxAbi)},
+          {"ntsync", hardware.software.ntSync}}},
+        {"backends", backends},
         {"checks", checks},
         {"modules", {{"active", active}, {"rejected", rejected}}},
         {"warnings", hardware.warnings},

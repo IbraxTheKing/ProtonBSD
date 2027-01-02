@@ -16,6 +16,7 @@ inline constexpr int exitSuccess = 0;
 inline constexpr int exitFailure = 1;
 inline constexpr int exitUsage = 2;
 inline constexpr int exitUnavailable = 69; // EX_UNAVAILABLE of sysexits(3)
+inline constexpr int exitStopped = 130;    // as a shell reports Ctrl-C
 
 /// What the command line works with. main() gives the real services, the
 /// tests give substitutes.

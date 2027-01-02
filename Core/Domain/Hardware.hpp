@@ -51,6 +51,7 @@ struct PlatformSoftware {
     std::optional<std::filesystem::path> vulkanLoader;
     std::vector<std::filesystem::path> vulkanDrivers; // driver manifests (ICD)
     std::optional<std::string> linuxAbi;              // emulated Linux release, when active
+    bool ntSync{false};                               // kernel support for Windows synchronization
 };
 
 struct HardwareProfile {

@@ -41,6 +41,34 @@ jobs:
             make clean
             make core
 
+  wine:
+    name: Wine on FreeBSD ${{ matrix.release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["15.2", "14.5"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the Windows test programs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+          mkdir -p out-windows
+          for target in x86_64:probe64 i686:probe32; do
+            "${target%%:*}-w64-mingw32-gcc" -O2 -Wall -Wextra -Werror Tests/Windows/probe.c \
+              -o "out-windows/${target##*:}.exe" -static -lwinmm -luser32
+          done
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          prepare: |
+            pkg install -y cmake ninja nlohmann-json tomlplusplus doctest python3 \
+              wine-proton xorg-vfbserver xdotool
+          run: sh Tests/Compatibility/freebsd-vm.sh
+
   linux:
     name: Linux ${{ matrix.compiler }}
     runs-on: ubuntu-24.04

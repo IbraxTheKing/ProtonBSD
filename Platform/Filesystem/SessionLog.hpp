@@ -19,6 +19,11 @@ public:
     open(const std::filesystem::path& root, const std::string& gameId, core::EventBus& events);
 
     [[nodiscard]] const std::filesystem::path& path() const { return path_; }
+    /// Where the output of the program of this session belongs.
+    [[nodiscard]] std::filesystem::path outputPath() const { return outputOf(path_); }
+    [[nodiscard]] static std::filesystem::path outputOf(std::filesystem::path log) {
+        return log.replace_extension(".output.txt");
+    }
 
 private:
     SessionLog(std::filesystem::path path, std::ofstream output);

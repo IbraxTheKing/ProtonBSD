@@ -23,7 +23,10 @@ install: all
 clean:
 	cmake -E rm -rf $(BUILD_DIR)
 
-winebsd graphics backend-hybrid package:
+winebsd: configure
+	cmake --build $(BUILD_DIR) --target protonbsd_winebsd
+
+graphics backend-hybrid package:
 	@echo "'$@' is planned for a later phase: see Documentation/roadmap.md"
 	@false
 

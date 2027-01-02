@@ -15,6 +15,7 @@ enum class ErrorCode {
     Unavailable, // supported in principle, but not on this system right now
     PermissionDenied,
     Io,
+    Cancelled, // stopped on request
     Internal,
 };
 
