@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  freebsd:
+    name: FreeBSD ${{ matrix.release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["15.2", "14.5"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          prepare: pkg install -y cmake ninja nlohmann-json tomlplusplus doctest python3
+          run: |
+            set -e
+            uname -a
+            cmake -S . -B out -G Ninja -DPROTONBSD_WERROR=ON
+            cmake --build out
+            ctest --test-dir out --output-on-failure
+            # The real probe, as an ordinary user. Exit status 1 only means
+            # that this virtual machine is not ready for games.
+            chmod -R a+rX .
+            su -m nobody -c 'env HOME=/tmp ./out/bin/protonbsd diagnose' || test $? -eq 1
+            make clean
+            make core
+
+  linux:
+    name: Linux ${{ matrix.compiler }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: g++
+            sanitize: "OFF"
+          - compiler: clang++
+            sanitize: "ON"
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build nlohmann-json3-dev libtomlplusplus-dev doctest-dev
+      - run: >
+          cmake -S . -B out -G Ninja -DPROTONBSD_WERROR=ON
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DPROTONBSD_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build out
+      - run: ctest --test-dir out --output-on-failure
