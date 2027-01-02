@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "components": {
+    "protonbsd-core": "0.1.0",
+    "protonbsd-application": "0.1.0",
+    "protonbsd-platform": "0.1.0",
+    "protonbsd-cli": "0.1.0"
+  }
+}
